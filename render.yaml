@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: limavendas-whatsapp-bot
+    env: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: UPSTASH_REDIS_REST_URL
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false
+      - key: ADMIN_PHONE
+        value: "244931754974"
+      - key: BOT_API_KEY
+        sync: false
+      - key: SITE_URL
+        value: https://limavendas.web.app
+
