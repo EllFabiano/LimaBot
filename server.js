@@ -1,18 +1,25 @@
-const {
-  default: makeWASocket,
+import makeWASocket, {
+  Browsers,
   DisconnectReason,
-  useMultiFileAuthState,
-  fetchLatestBaileysVersion
-} = require('@whiskeysockets/baileys');
-const express = require('express');
-const cors = require('cors');
-const qrcodeTerminal = require('qrcode-terminal');
-const QRCode = require('qrcode');
-const pino = require('pino');
-const fs = require('fs');
-const path = require('path');
-const crypto = require('crypto');
-const zlib = require('zlib');
+  fetchLatestBaileysVersion,
+  makeCacheableSignalKeyStore,
+  useMultiFileAuthState
+} from '@whiskeysockets/baileys';
+import express from 'express';
+import cors from 'cors';
+import qrcodeTerminal from 'qrcode-terminal';
+import QRCode from 'qrcode';
+import pino from 'pino';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+import zlib from 'zlib';
+import { exec } from 'child_process';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const sockLogger = pino({ level: 'warn' });
 
 const PORT = process.env.PORT || 3001;
 const AUTH_DIR = path.join(__dirname, 'auth_info');
@@ -292,25 +299,31 @@ async function startWhatsAppBot() {
     await restoreSessionFromCloud();
 
     const { state, saveCreds } = await useMultiFileAuthState(AUTH_DIR);
-    const { version, isLatest } = await fetchLatestBaileysVersion().catch(() => ({ version: [2, 3000, 1015901307], isLatest: true }));
+    const { version, isLatest } = await fetchLatestBaileysVersion().catch(() => ({ version: [2, 3000, 1057620564], isLatest: true }));
 
     console.log(`[WhatsApp Bot] Iniciando Baileys v${version.join('.')} (Última: ${isLatest})...`);
 
     sock = makeWASocket({
       version,
-      logger: pino({ level: 'silent' }),
+      logger: sockLogger,
       printQRInTerminal: false,
-      auth: state,
-      browser: ['LIMA VEND4S Notifier', 'Chrome', '1.0.0'],
+      auth: {
+        creds: state.creds,
+        keys: makeCacheableSignalKeyStore(state.keys, sockLogger)
+      },
+      browser: Browsers.ubuntu('Chrome'),
       syncFullHistory: false,
       shouldSyncHistoryMessage: () => false,
-      fireInitQueries: false,
+      fireInitQueries: true,
       generateHighQualityLinkPreview: false,
       markOnlineOnConnect: false,
       emitOwnEvents: false,
-      keepAliveIntervalMs: 60000,
+      enableAutoSessionRecreation: true,
+      defaultQueryTimeoutMs: 60000,
+      connectTimeoutMs: 30000,
+      keepAliveIntervalMs: 30000,
       shouldIgnoreJid: (jid) => !jid || jid.endsWith('@g.us') || jid.endsWith('@broadcast') || jid.includes('status'),
-      cachedGroupMetadata: () => Promise.resolve(undefined)
+      cachedGroupMetadata: async () => undefined
     });
 
     sock.ev.on('creds.update', async () => {
@@ -407,30 +420,54 @@ app.get('/api/qr', (req, res) => {
 app.get('/api/ping', (req, res) => res.status(200).send('OK'));
 app.get('/health', (req, res) => res.status(200).send('OK'));
 
+/**
+ * Resolve a target phone number and deliver a text message through Baileys,
+ * returning structured error details if WhatsApp rejects the stanza.
+ */
+async function sendTextSafely(res, { phone, text, invalidPhoneMsg, disconnectedMsg, logLabel, failurePrefix }) {
+  if (connectionStatus !== 'connected' || !sock) {
+    return res.status(503).json({ error: disconnectedMsg });
+  }
+
+  const resolved = await resolveJid(phone);
+  const jid = resolved.jid;
+  if (!jid) {
+    return res.status(resolved.notFound ? 404 : 400).json({ error: resolved.error || invalidPhoneMsg });
+  }
+
+  try {
+    const result = await sock.sendMessage(jid, { text });
+    console.log(`[WhatsApp Bot] ${logLabel} para ${jid}`);
+    return res.json({ success: true, jid, messageId: result?.key?.id });
+  } catch (error) {
+    const statusCode = error?.output?.statusCode || error?.data || null;
+    console.error(`[WhatsApp Bot] Erro ao enviar (${logLabel}) para ${jid}:`, {
+      message: error?.message,
+      statusCode,
+      stack: error?.stack,
+    });
+    const isBadRequest = String(error?.message || '').toLowerCase().includes('bad-request') || statusCode === 400;
+    const hint = isBadRequest
+      ? ' (Se a sessão foi vinculada antes da atualização, clique em Desconectar e leia o QR Code novamente.)'
+      : '';
+    return res.status(500).json({ error: `${failurePrefix}: ${error.message}${hint}` });
+  }
+}
+
 app.post('/api/send', async (req, res) => {
   const { phone, message } = req.body;
   if (!phone || !message) {
     return res.status(400).json({ error: 'Os campos "phone" e "message" são obrigatórios.' });
   }
 
-  if (connectionStatus !== 'connected' || !sock) {
-    return res.status(503).json({ error: 'O WhatsApp Bot não está conectado no momento. Conecte pelo QR Code primeiro.' });
-  }
-
-  const resolved = await resolveJid(phone);
-  const jid = resolved.jid;
-  if (!jid) {
-    return res.status(resolved.notFound ? 404 : 400).json({ error: resolved.error || 'Número de WhatsApp inválido.' });
-  }
-
-  try {
-    const result = await sock.sendMessage(jid, { text: message });
-    console.log(`[WhatsApp Bot] Mensagem enviada para ${jid}`);
-    return res.json({ success: true, jid, messageId: result?.key?.id });
-  } catch (error) {
-    console.error(`[WhatsApp Bot] Erro ao enviar mensagem para ${jid}:`, error);
-    return res.status(500).json({ error: 'Falha ao enviar mensagem via WhatsApp: ' + error.message });
-  }
+  return sendTextSafely(res, {
+    phone,
+    text: message,
+    invalidPhoneMsg: 'Número de WhatsApp inválido.',
+    disconnectedMsg: 'O WhatsApp Bot não está conectado no momento. Conecte pelo QR Code primeiro.',
+    logLabel: 'Mensagem enviada',
+    failurePrefix: 'Falha ao enviar mensagem via WhatsApp',
+  });
 });
 
 app.post('/api/send-order', async (req, res) => {
@@ -439,26 +476,15 @@ app.post('/api/send-order', async (req, res) => {
     return res.status(400).json({ error: 'Os campos "type" e "phone" são obrigatórios.' });
   }
 
-  if (connectionStatus !== 'connected' || !sock) {
-    return res.status(503).json({ error: 'O WhatsApp Bot não está conectado no momento.' });
-  }
-
-  const resolved = await resolveJid(phone);
-  const jid = resolved.jid;
-  if (!jid) {
-    return res.status(resolved.notFound ? 404 : 400).json({ error: resolved.error || 'Número de telefone inválido.' });
-  }
-
   const messageText = buildClientMessage(type, orderData);
-
-  try {
-    const result = await sock.sendMessage(jid, { text: messageText });
-    console.log(`[WhatsApp Bot] Notificação [${type}] enviada para ${jid}`);
-    return res.json({ success: true, jid, messageId: result?.key?.id });
-  } catch (error) {
-    console.error(`[WhatsApp Bot] Erro ao enviar notificação:`, error);
-    return res.status(500).json({ error: 'Falha ao disparar mensagem: ' + error.message });
-  }
+  return sendTextSafely(res, {
+    phone,
+    text: messageText,
+    invalidPhoneMsg: 'Número de telefone inválido.',
+    disconnectedMsg: 'O WhatsApp Bot não está conectado no momento.',
+    logLabel: `Notificação [${type}] enviada`,
+    failurePrefix: 'Falha ao disparar mensagem',
+  });
 });
 
 const DEFAULT_ADMIN_PHONE = process.env.ADMIN_PHONE || '244931754974';
@@ -469,16 +495,6 @@ app.post('/api/notify-admin', async (req, res) => {
 
   if (!targetPhone) {
     return res.status(400).json({ error: 'ADMIN_PHONE não configurado.' });
-  }
-
-  if (connectionStatus !== 'connected' || !sock) {
-    return res.status(503).json({ error: 'O WhatsApp Bot não está conectado no momento.' });
-  }
-
-  const resolved = await resolveJid(targetPhone);
-  const jid = resolved.jid;
-  if (!jid) {
-    return res.status(resolved.notFound ? 404 : 400).json({ error: resolved.error || 'Número do administrador inválido.' });
   }
 
   let textToSend = message || '';
@@ -533,14 +549,14 @@ app.post('/api/notify-admin', async (req, res) => {
     return res.status(400).json({ error: 'Nenhum conteúdo fornecido para a notificação.' });
   }
 
-  try {
-    const result = await sock.sendMessage(jid, { text: textToSend });
-    console.log(`[WhatsApp Bot] Notificação de Administrador enviada para ${jid}`);
-    return res.json({ success: true, jid, messageId: result?.key?.id });
-  } catch (error) {
-    console.error(`[WhatsApp Bot] Erro ao notificar administrador:`, error);
-    return res.status(500).json({ error: 'Falha ao enviar para o administrador: ' + error.message });
-  }
+  return sendTextSafely(res, {
+    phone: targetPhone,
+    text: textToSend,
+    invalidPhoneMsg: 'Número do administrador inválido.',
+    disconnectedMsg: 'O WhatsApp Bot não está conectado no momento.',
+    logLabel: 'Notificação de Administrador enviada',
+    failurePrefix: 'Falha ao enviar para o administrador',
+  });
 });
 
 app.post('/api/disconnect', async (req, res) => {
@@ -585,7 +601,6 @@ app.listen(PORT, '0.0.0.0', () => {
 
   setTimeout(() => {
     try {
-      const { exec } = require('child_process');
       if (process.platform === 'win32' && !process.env.RENDER) {
         exec(`start http://127.0.0.1:${PORT}`);
       }
