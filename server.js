@@ -94,7 +94,7 @@ function buildClientMessage(type, data) {
       const preco = data.price ? String(data.price).replace(/Kz/gi, '').trim() + ' Kz' : 'N/A';
 
       return `Olá, *${nome}*! 🎉\n\n` +
-        `A sua recarga na *LIMA VENDAS* foi concluída com sucesso! 💎✨\n\n` +
+        `A sua recarga na *LIMA VEND4S* foi concluída com sucesso! 💎✨\n\n` +
         `📋 *Detalhes da Entrega:*\n` +
         `🎮 *ID Free Fire:* ${gameId}\n` +
         `👤 *Nick:* ${gameNick}\n` +
@@ -111,13 +111,13 @@ function buildClientMessage(type, data) {
       const preco = data.priceKz ? `${data.priceKz} Kz` : '';
 
       return `Olá, *${nome}*! 🪙🎉\n\n` +
-        `O seu carregamento de *${amount} Lima Coins (LC)* foi aprovado com sucesso na *LIMA VENDAS*!\n\n` +
+        `O seu carregamento de *${amount} Lima Coins (LC)* foi aprovado com sucesso na *LIMA VEND4S*!\n\n` +
         `💳 O saldo já se encontra creditado na sua carteira da loja.\n` +
         (preco ? `💵 *Valor Pago:* ${preco}\n` : '') +
         `🚀 Você já pode usar seus Lima Coins para comprar recargas instantâneas no site!\n\n` +
         `Verifique o seu saldo atualizado em:\n` +
         `👉 ${siteUrl}\n\n` +
-        `Obrigado por escolher a LIMA VENDAS! 🔥`;
+        `Obrigado por escolher a LIMA VEND4S! 🔥`;
     }
 
     case 'order_rejected':
@@ -131,14 +131,14 @@ function buildClientMessage(type, data) {
         : '';
 
       return `Olá, *${nome}*! ⚠️\n\n` +
-        `Informamos que o seu pedido de *${item}* na *LIMA VENDAS* foi *CANCELADO / REJEITADO*.\n\n` +
+        `Informamos que o seu pedido de *${item}* na *LIMA VEND4S* foi *CANCELADO / REJEITADO*.\n\n` +
         `❌ *Motivo da Rejeição:*\n` +
         `» *${motivo}*\n` +
         gameId + '\n' +
         reembolsado +
         `\nℹ️ Se precisar de ajuda ou desejar corrigir as informações, acesse o seu perfil ou fale com o suporte:\n` +
         `👉 ${siteUrl}\n\n` +
-        `Equipe *LIMA VENDAS*.`;
+        `Equipe *LIMA VEND4S*.`;
     }
 
     case 'deposit_rejected':
@@ -147,17 +147,17 @@ function buildClientMessage(type, data) {
       const motivo = data.failReason || data.reason || 'Comprovativo ilegível, inválido ou dados divergentes';
 
       return `Olá, *${nome}*! ⚠️\n\n` +
-        `Informamos que o seu carregamento de *${amount} Lima Coins (LC)* na *LIMA VENDAS* foi *REJEITADO*.\n\n` +
+        `Informamos que o seu carregamento de *${amount} Lima Coins (LC)* na *LIMA VEND4S* foi *REJEITADO*.\n\n` +
         `❌ *Motivo da Rejeição:*\n` +
         `» *${motivo}*\n\n` +
         `ℹ️ Verifique o comprovativo bancário e solicite novamente no site com a imagem legível e completa:\n` +
         `👉 ${siteUrl}\n\n` +
-        `Equipe *LIMA VENDAS*.`;
+        `Equipe *LIMA VEND4S*.`;
     }
 
     default: {
       return `Olá, *${nome}*!\n\n` +
-        `O seu pedido na *LIMA VENDAS* foi atualizado com sucesso! ✅\n` +
+        `O seu pedido na *LIMA VEND4S* foi atualizado com sucesso! ✅\n` +
         `Acesse o seu perfil para acompanhar:\n` +
         `👉 ${siteUrl}`;
     }
@@ -301,7 +301,7 @@ async function startWhatsAppBot() {
       logger: pino({ level: 'silent' }),
       printQRInTerminal: false,
       auth: state,
-      browser: ['LIMA VENDAS Notifier', 'Chrome', '1.0.0'],
+      browser: ['LIMA VEND4S Notifier', 'Chrome', '1.0.0'],
       syncFullHistory: false,
       shouldSyncHistoryMessage: () => false,
       fireInitQueries: false,
@@ -494,7 +494,7 @@ app.post('/api/notify-admin', async (req, res) => {
       const gnick = orderData.gameNick ? ` (${orderData.gameNick})` : '';
       const method = orderData.method ? `\n💳 *Método:* ${orderData.method}` : '';
 
-      textToSend = `🛒 *NOVO PEDIDO NA LIMA VENDAS!* 💎\n\n` +
+      textToSend = `🛒 *NOVO PEDIDO NA LIMA VEND4S!* 💎\n\n` +
         `👤 *Cliente:* ${cust}\n` +
         `🎮 *ID Free Fire:* ${gid}${gnick}\n` +
         `📦 *Pacote:* ${pkg}\n` +
@@ -526,7 +526,7 @@ app.post('/api/notify-admin', async (req, res) => {
   }
 
   if (!textToSend && (title || details)) {
-    textToSend = `🔔 *${title || 'ALERTA LIMA VENDAS'}*\n\n${details || ''}\n\n${SITE_BASE_URL}/admin-fb8x2.html`;
+    textToSend = `🔔 *${title || 'ALERTA LIMA VEND4S'}*\n\n${details || ''}\n\n${SITE_BASE_URL}/admin-fb8x2.html`;
   }
 
   if (!textToSend) {
@@ -570,7 +570,7 @@ app.post('/api/disconnect', async (req, res) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`======================================================`);
-  console.log(`🤖 LIMA VENDAS - WHATSAPP BOT API`);
+  console.log(`🤖 LIMA VEND4S - WHATSAPP BOT API`);
   console.log(`🌐 Painel Visual: http://127.0.0.1:${PORT}`);
   console.log(`📡 Porta: ${PORT}`);
   console.log(`======================================================`);
